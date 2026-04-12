@@ -1,0 +1,4 @@
+{
+  "module_a.py": "Helper utilities that compute a simple modulo-256 checksum over byte data.",
+  "module_b.py": "Processes raw payloads using the module_a checksum function and adds one to the result."
+}

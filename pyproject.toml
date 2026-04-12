@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-intelligence-platform"
+version = "3.0.0"
+description = "Production-oriented RAG code intelligence: versioned API, async jobs, disk-backed FAISS"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = [
+    "api*",
+    "configs*",
+    "core*",
+    "ingestion*",
+    "infrastructure*",
+    "retrieval*",
+    "llm*",
+    "evaluation*",
+    "services*",
+    "utils*",
+]
