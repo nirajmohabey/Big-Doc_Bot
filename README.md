@@ -1,8 +1,6 @@
-# Code Intelligence Platform
+# Big-Doc Bot
 
-**About this repository:** A **production-style code intelligence service** you can run locally or behind a load balancer. It ingests repositories, builds **disk-backed FAISS** indices keyed by **`repo_fingerprint`**, runs **async analyze jobs**, and exposes a **versioned FastAPI `/v1`** API with **RAG-backed summaries**, **grounded citations** (`cited_chunk_ids`), **Pylint/ESLint** integration, **structured metrics**, and optional **Celery** workers. Suited for portfolios, internal tools, and experiments in retrieval-augmented code understanding.
-
-> **GitHub “About” box:** Paste the short description and topics from [`.github/ABOUT.md`](.github/ABOUT.md) so your repo sidebar matches this project.
+Index a repository and ask for a code summary with references to the source. The FastAPI service stores FAISS indexes on disk and runs longer analysis jobs in the background.
 
 ---
 
@@ -135,4 +133,4 @@ Scripts under `train/` target JSON corpora under `data/processed/`. Install `req
 
 ## Authors
 
-Original BigDocBot contributors: Niraj Mohabey, Manaswi Kulkarni, Mansi Mantri, Vaibhav Chavan. Platform redesign: production-oriented RAG API as above.
+Big-Doc Bot began as a documentation and reporting tool by Niraj Mohabey, Manaswi Kulkarni, Mansi Mantri, and Vaibhav Chavan.

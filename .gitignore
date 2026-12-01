@@ -13,3 +13,4 @@ outputs/*.json
 *.egg-info/
 dist/
 build/
+*.log
