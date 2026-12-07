@@ -2,6 +2,27 @@
 
 Index a repository and ask for a code summary with references to the source. The FastAPI service stores FAISS indexes on disk and runs longer analysis jobs in the background.
 
+## Resumable documentation conversations
+
+[Open the documentation workspace](https://big-doc-bot.vercel.app/) · [Recovery test result](https://big-doc-bot.vercel.app/assets/recovery.json) · [Docker and CI](https://github.com/nirajmohabey/Big-Doc_Bot/actions/workflows/ci.yml)
+
+Choose **Explain the pipeline** and **Pause after search**. Reload the page, select **Resume conversation**, then ask **Show the previous source**. Each answer cites saved lines at the repository revision used for that conversation. The public workspace uses deterministic search and source-reading tools on the two Python modules in the original evaluation fixture. The full analysis API can attach a conversation to a completed analysis of another repository. Its FAISS, model and static-analysis paths are available in the full Docker image.
+
+The public app runs on Vercel Hobby with a dedicated Neon Free PostgreSQL database. The browser retains a private key to reopen its conversations; the server holds the turns, source snapshots, tool results and draft. Clearing browser storage loses access to those conversations. An inactive session expires after seven days, and each session accepts up to 12 questions. Local Docker uses a named SQLite volume. Both adapters commit one tool result and its checkpoint in one transaction. Repeating a request with the same key or a worker delivery with an older checkpoint returns the saved result.
+
+**Run locally.** Start `docker compose up --build --wait` and open [the local workspace](http://127.0.0.1:8000/). Use `docker compose down` to stop it and keep the conversations. To build the original full analysis API, use `docker build -t code-intel .` and `docker run -p 8000:8000 code-intel` with a volume mounted at `/app/outputs` for persistence. Its documentation workspace is at `/conversations`; the Streamlit client offers **Ask about this analysis** when a job finishes.
+
+**Verify recovery.** From the repository root run `python -m evaluation.recovery_drill --docker --output docker-recovery.json`. This test kills a worker after its search result commits and before the client receives the response. A replacement container mounts the same volume, receives the original request again, finishes the turn and reopens the original citations on a follow-up. The workflow also runs against PostgreSQL and builds the full analysis image. [Release evidence](https://github.com/nirajmohabey/Big-Doc_Bot/releases/tag/stateful-v1)
+
+| Conversation API | Purpose |
+|---|---|
+| `POST /v1/conversations` | Create or reopen the same session using a client-generated UUID and a 32-byte random, base64url-encoded token. |
+| `GET /v1/conversations/{id}` | Recover the saved turns and checkpoint with the bearer token. |
+| `POST /v1/conversations/{id}/turns` | Submit a question with a stable request key. |
+| `POST /v1/conversations/{id}/turns/{turn_id}/step` | Advance the supplied expected checkpoint. |
+| `GET /v1/conversations/{id}/source?chunk_id=…` | Read the exact saved source lines. |
+| `POST /v1/jobs/{job_id}/conversation` | Start a session from a completed job on the trusted full analysis API. |
+
 ---
 
 ## 1. Executive summary

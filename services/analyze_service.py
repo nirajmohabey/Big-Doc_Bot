@@ -340,6 +340,21 @@ def execute_analyze(
             encoding="utf-8",
         )
 
+        if artifact_dir is not None and artifact_dir.parent == settings.outputs_dir / "jobs":
+            from dataclasses import replace
+
+            from services.conversation_sources import save_analysis_snapshot
+
+            try:
+                # Include the actual analyzed files and their retrieved context when max_files is set.
+                analyzed_paths = set(keys)
+                evidence_ids = {chunk.chunk_id for hits in hits_per_file for chunk, _ in hits}
+                selected = [c for c in ingestion.chunks if c.relpath in analyzed_paths or c.chunk_id in evidence_ids]
+                save_analysis_snapshot(replace(ingestion, chunks=selected), url=url, artifact_dir=artifact_dir)
+            except (ValueError, OSError) as exc:
+                # Large repositories still receive their ordinary full analysis.
+                logger.info("conversation_snapshot_skipped: %s", exc)
+
         payload = {
             "repo_fingerprint": ingestion.repo_fingerprint,
             "branch": ingestion.branch,

@@ -2,14 +2,15 @@
 # Versions target Linux (Docker/CI); adjust torch if needed on other platforms.
 fastapi==0.115.6
 slowapi==0.1.9
-uvicorn[standard]==0.34.0
+uvicorn==0.34.0
 pydantic==2.10.4
 pydantic-settings==2.7.0
+psycopg==3.3.9
 sentence-transformers==3.3.1
 faiss-cpu==1.8.0.post1
 torch==2.5.1
 transformers==4.46.3
-numpy==2.0.2
+numpy==1.26.4
 tqdm==4.67.1
 pylint==3.3.3
 requests==2.32.3

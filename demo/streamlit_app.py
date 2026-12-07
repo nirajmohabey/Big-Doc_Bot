@@ -14,6 +14,7 @@ API = os.environ.get("CODE_INTEL_API", "http://127.0.0.1:8000")
 
 
 st.set_page_config(page_title="Code Intelligence (demo client)", layout="wide")
+st.link_button("Open resumable documentation conversations", API.rstrip("/") + "/conversations")
 st.title("Code Intelligence — v1 API client")
 
 try:
@@ -58,6 +59,8 @@ with tab1:
             time.sleep(1)
         st.write("final status:", status)
         st.json(last)
+        if status == "completed":
+            st.link_button("Ask about this analysis", f"{API.rstrip('/')}/conversations?job={job_id}")
         res = last.get("result") or {}
         fp = res.get("repo_fingerprint")
         if fp:

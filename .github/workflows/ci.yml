@@ -1,26 +1,76 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          python-version: "3.11"
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+      - name: Build the existing full analysis image
+        run: docker build --tag bigdoc-analysis-ci .
+      - name: Run original and conversation regressions in the full image
+        run: |
+          docker run --rm -e CODE_INTEL_SKIP_FULL_PIPELINE_EVAL=1 bigdoc-analysis-ci \
+            sh -c 'python -m pip install -r requirements-dev.txt -c constraints.txt && python -m pytest tests/ -q --tb=short'
 
-      - name: Run tests
+  docker-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Kill a worker with an unacknowledged checkpoint and replace its container
+        run: python3 -m evaluation.recovery_drill --docker --output "${RUNNER_TEMP}/docker-recovery.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-recovery
+          path: ${{ runner.temp }}/docker-recovery.json
+          if-no-files-found: error
+
+  postgres-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17-alpine
         env:
-          CODE_INTEL_SKIP_FULL_PIPELINE_EVAL: "1"
-        run: python -m pytest tests/ -q --tb=short
+          POSTGRES_DB: recovery
+          POSTGRES_PASSWORD: integration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d recovery"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-conversations.txt
+      - name: Recover the same conversation with a new process and PostgreSQL
+        env:
+          BIGDOC_TEST_DATABASE_URL: postgresql://postgres:integration@127.0.0.1:5432/recovery
+        run: |
+          python -m unittest tests.test_conversations.PostgresConcurrencyTest
+          python -m evaluation.recovery_drill --postgres --output "${RUNNER_TEMP}/postgres-recovery.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: postgres-recovery
+          path: ${{ runner.temp }}/postgres-recovery.json
+          if-no-files-found: error

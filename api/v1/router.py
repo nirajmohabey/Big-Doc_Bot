@@ -1,7 +1,5 @@
 """Versioned HTTP API (stateless, multi-worker safe)."""
 
-from __future__ import annotations
-
 import json
 from typing import Any
 
