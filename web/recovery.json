@@ -1,11 +1,11 @@
 {
   "workers": {
-    "first": 242620,
-    "second": 181752,
-    "termination": "forced process exit"
+    "first": "3018c2b69f62",
+    "second": "e9ae76111e6d",
+    "termination": "SIGKILL (137)"
   },
-  "session_id": "0b7791d3-1ff8-4225-bcaf-0932f90fec88",
-  "turn_id": "d0e64235-4a4d-4513-a6ef-81e5d8529768",
+  "session_id": "7175d65b-b807-4e93-a182-4db83f6916f6",
+  "turn_id": "8b6a4b5c-154b-48c9-83fb-4217c07eb8c7",
   "source_revision": "8e924362efb90b6b27321b8b4e7eaba044c37242",
   "interrupted_after_checkpoint": 1,
   "redelivered_checkpoint": 0,
@@ -18,9 +18,9 @@
     "assemble_draft"
   ],
   "first_draft_sha256": "b897dd3febfc103f3169761fe6bdf37a62dc703e52c7c3c956fa9022faf94832",
-  "followup_turn_id": "73a87f5d-ab7f-4d3b-8044-ede66439fa2e",
+  "followup_turn_id": "706655e6-2e0e-4096-b86c-4b09c2620907",
   "durable_turns": 2,
-  "followup_based_on_turn_id": "d0e64235-4a4d-4513-a6ef-81e5d8529768",
+  "followup_based_on_turn_id": "8b6a4b5c-154b-48c9-83fb-4217c07eb8c7",
   "followup_citations": [
     {
       "relpath": "module_a.py",
@@ -39,7 +39,7 @@
       "source_url": "https://github.com/nirajmohabey/Big-Doc_Bot/blob/8e924362efb90b6b27321b8b4e7eaba044c37242/evaluation/fixtures/golden_repo/module_b.py#L1-L7"
     }
   ],
-  "runtime": "native processes",
-  "storage": "PostgreSQL",
-  "verified_at": "2026-12-07T19:15:45.009488+00:00"
+  "runtime": "Docker",
+  "storage": "SQLite",
+  "verified_at": "2026-12-07T19:33:02.463272+00:00"
 }

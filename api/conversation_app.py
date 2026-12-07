@@ -167,6 +167,9 @@ def health():
 async def response_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/v1/") else "no-cache"
+    revision = os.environ.get("VERCEL_GIT_COMMIT_SHA")
+    if revision:
+        response.headers["X-BigDoc-Release"] = revision
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path in ("/", "/conversations"):
