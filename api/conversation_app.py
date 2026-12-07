@@ -157,6 +157,11 @@ app = FastAPI(title="Big Doc Bot", version="4.0", description="Repository docume
 app.include_router(router)
 
 
+@app.get("/v1/health")
+def health():
+    return {"status": "ok", "profile": "documentation-conversations", "tools": "deterministic"}
+
+
 @app.middleware("http")
 async def response_headers(request: Request, call_next):
     response = await call_next(request)

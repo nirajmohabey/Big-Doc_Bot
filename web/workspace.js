@@ -61,6 +61,12 @@ function render() {
   const turns=state?.turns || [], last=turns.at(-1), pending=last && last.status!=='completed';
   $('session-status').textContent=pending?stageNames[last.checkpoint]:last?'Draft saved':'New session';
   const job=active?.jobId || (!active && requestedJob);
+  const [first,second]=$('compose').querySelectorAll('[data-question]');
+  first.textContent=job?'Summarize the repository':'Explain the pipeline';
+  first.dataset.question=job?'Summarize the repository.':'How does process_payload use the checksum?';
+  second.textContent=job?'Document the functions':'Explain the checksum';
+  second.dataset.question=job?'Which functions are documented?':'What does compute_checksum return?';
+  $('question').placeholder=first.dataset.question;
   $('revision').textContent=(state?.revision || (job?'Awaiting snapshot':'8e924362')).slice(0,job&&!state?18:8);
   $('repo-link').textContent=job?(state?.repository || 'Completed analysis job'):'Big-Doc_Bot / golden_repo ↗';
   if(job) $('repo-link').removeAttribute('href');else $('repo-link').href=fixtureLink;
