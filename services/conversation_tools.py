@@ -16,7 +16,7 @@ STOP_WORDS = set(
 )
 REFERENCE = re.compile(r"\b(it|its|that|those|them|previous|earlier|above|same)\b", re.I)
 OVERVIEW = re.compile(r"\b(overview|summari[sz]e|document|documentation|modules|functions|files)\b", re.I)
-SOURCE_REQUEST = re.compile(r"\b(source|citations?|evidence|lines?|excerpt|definition)\b", re.I)
+SOURCE_REQUEST = re.compile(r"\b(sources?|references?|passages?|quotes?|citations?|evidence|lines?|excerpts?|definitions?)\b", re.I)
 RETURN_REQUEST = re.compile(r"\b(returns?|output|result)\b", re.I)
 
 
@@ -42,6 +42,12 @@ def _terms(text: str) -> set[str]:
 
 
 def search_chunks(snapshot: Snapshot, question: str, previous: dict | None) -> RankedChunks:
+    if previous and SOURCE_REQUEST.search(question):
+        # An unqualified “Sources?” follows the last answer. A named subject starts a new search.
+        qualifiers = _terms(SOURCE_REQUEST.sub(" ", question))
+        if REFERENCE.search(question) or qualifiers <= {"give", "list", "open", "provide", "your", "answer"}:
+            return {"tool": "search_chunks", "based_on_turn_id": previous["turn_id"],
+                    "chunk_ids": [c["chunk_id"] for c in previous["draft"]["citations"]]}
     query = _terms(question)
     passages = snapshot["passages"]
     indexed = {}
@@ -60,9 +66,7 @@ def search_chunks(snapshot: Snapshot, question: str, previous: dict | None) -> R
     based_on = None
     if previous and REFERENCE.search(question):
         prior = [c["chunk_id"] for c in previous["draft"]["citations"]]
-        if prior and SOURCE_REQUEST.search(question):
-            based_on, hits = previous["turn_id"], prior
-        elif prior and RETURN_REQUEST.search(question):
+        if prior and RETURN_REQUEST.search(question):
             based_on = previous["turn_id"]
             hits = [key for key in prior if key in hits] or prior
     if not hits and OVERVIEW.search(question):
@@ -105,6 +109,9 @@ def _describe(citation: Citation) -> str:
 def assemble_draft(question: str, read: ReadPassages, previous_turn_id: str | None) -> Draft:
     citations = read["citations"]
     if previous_turn_id and SOURCE_REQUEST.search(question):
+        if not citations:
+            return {"text": "The previous answer had no supporting citations.", "citations": [],
+                    "based_on_turn_id": previous_turn_id}
         paragraphs = [f"[{i}] The previous answer cites `{c['relpath']}`, {c.get('line_basis', 'source file')} lines "
                       f"{c['start_line']}–{c['end_line']}.\n\n```{c['language']}\n{c['excerpt']}\n```"
                       for i, c in enumerate(citations, 1)]

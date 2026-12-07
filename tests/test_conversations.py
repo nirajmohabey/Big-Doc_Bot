@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from ingestion.scanner import ingest_local_path
 from services.conversation_sources import save_analysis_snapshot, snapshot_from_ingestion
+from services.conversation_tools import search_chunks
 from services.conversations import (
     CapacityError, ConflictError, ConversationStore, analysis_job_snapshot, fixture_snapshot,
 )
@@ -60,7 +61,9 @@ class ConversationTests(unittest.TestCase):
     def test_restart_reopens_the_original_turn_and_followup_sources(self):
         first = self.turn("question-1", "How does process_payload work?")
         self.store = ConversationStore(self.directory / "checkpoints.sqlite")
-        second = self.turn("question-2", "Show me the source for that answer.")
+        question = "Show me the sources for the previous answer."
+        self.assertEqual(search_chunks(self.snapshot, question, None)["chunk_ids"], [])
+        second = self.turn("question-2", question)
         self.assertEqual(second["draft"]["based_on_turn_id"], first["turn_id"])
         self.assertEqual(second["draft"]["citations"], first["draft"]["citations"])
         citation = second["draft"]["citations"][0]
@@ -72,6 +75,21 @@ class ConversationTests(unittest.TestCase):
             self.store.source("another-session", citation["chunk_id"])
         unsupported = self.turn("question-3", "Does it integrate Kubernetes?")
         self.assertEqual(unsupported["draft"]["citations"], [])
+        no_sources = self.turn("question-4", "Sources?")
+        self.assertEqual(no_sources["draft"]["based_on_turn_id"], unsupported["turn_id"])
+        self.assertEqual(no_sources["draft"]["citations"], [])
+
+    def test_source_request_wordings_and_named_new_subject(self):
+        previous = self.turn("first", "How does process_payload work?")
+        citation_ids = [c["chunk_id"] for c in previous["draft"]["citations"]]
+        for wording in ("Show the source for that answer.", "List the references.", "Reference?",
+                        "Open the passage.", "Show those passages.", "Give me a quote.", "Quotes?"):
+            with self.subTest(wording=wording):
+                result = search_chunks(self.snapshot, wording, previous)
+                self.assertEqual(result["based_on_turn_id"], previous["turn_id"])
+                self.assertEqual(result["chunk_ids"], citation_ids)
+        new_subject = search_chunks(self.snapshot, "Show sources for compute_checksum.", previous)
+        self.assertIsNone(new_subject["based_on_turn_id"])
 
     def test_atomic_failure_rolls_back_step_and_draft(self):
         turn_id = self.store.submit("test-session", "id", "checksum")["turns"][0]["turn_id"]
