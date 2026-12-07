@@ -371,6 +371,25 @@ footer {
   background: white;
   font: inherit;
 }
+#outcomes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  margin: 1.25rem 0 2rem;
+}
+#outcomes dt,
+#outcomes dd {
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0.4rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#outcomes dd {
+  font-family: Consolas, monospace;
+}
+#citations li {
+  margin: 0.6rem 0;
+}
 .repo-name,
 #repo-description {
   overflow-wrap: anywhere;

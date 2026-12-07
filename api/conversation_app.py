@@ -172,7 +172,7 @@ async def response_headers(request: Request, call_next):
         response.headers["X-BigDoc-Release"] = revision
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    if request.url.path in ("/", "/conversations"):
+    if request.url.path in ("/", "/conversations", "/recovery"):
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     return response
 
@@ -181,6 +181,11 @@ async def response_headers(request: Request, call_next):
 @app.get("/conversations", include_in_schema=False)
 def playground():
     return FileResponse(ROOT / "web/index.html")
+
+
+@app.get("/recovery", include_in_schema=False)
+def recovery_report():
+    return FileResponse(ROOT / "web/recovery.html")
 
 
 app.mount("/assets", StaticFiles(directory=ROOT / "web"), name="conversation-assets")
