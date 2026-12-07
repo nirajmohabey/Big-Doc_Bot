@@ -33,6 +33,17 @@ def test_summarize_rag_requires_repo_fingerprint():
     assert "repo_fingerprint" in detail.lower()
 
 
+def test_analyze_accepts_a_json_job_submission(monkeypatch):
+    from unittest.mock import Mock
+
+    submit = Mock(return_value="fixture-job")
+    monkeypatch.setattr("api.v1.router.submit_analyze_job", submit)
+    response = TestClient(app).post("/v1/jobs/analyze", json={"source": {"kind": "local", "path": "fixture"}})
+    assert response.status_code == 200
+    assert response.json()["job_id"] == "fixture-job"
+    submit.assert_called_once_with(kind="local", path="fixture", url=None, branch=None, max_files=None)
+
+
 def test_unknown_job_returns_404():
     c = TestClient(app)
     r = c.get("/v1/jobs/00000000-0000-0000-0000-000000000000")
