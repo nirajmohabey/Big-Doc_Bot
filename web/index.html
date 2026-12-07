@@ -1,25 +1,148 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#183035"><meta name="description" content="Ask questions about repository code, inspect cited lines and resume a saved documentation conversation.">
-<title>Big Doc Bot · Documentation workspace</title><link rel="icon" href="data:,">
-<link rel="stylesheet" href="/assets/workspace.css"><script type="module" src="/assets/workspace.js"></script>
-</head><body>
-<a class="skip" href="#workspace">Skip to conversation</a>
-<header class="top"><div class="bar"><a class="brand" href="/conversations"><span class="book" aria-hidden="true"></span>Big Doc Bot</a><nav aria-label="Resources"><a href="https://github.com/nirajmohabey/Big-Doc_Bot">GitHub ↗</a><a href="/docs">API</a></nav></div></header>
-<main id="workspace">
-<header class="intro"><p class="eyebrow">Repository documentation</p><h1>Documentation workspace</h1><p>Ask about a function, inspect the lines behind the answer, and pick up a conversation after an interruption.</p></header>
-<div class="grid"><section class="panel conversation" aria-labelledby="conversation-title">
-<div class="section-title"><h2 id="conversation-title">Conversation</h2><span id="session-status" class="pill">New session</span></div>
-<div id="turns"></div>
-<form id="compose"><label for="question">Your question</label><textarea id="question" placeholder="How does process_payload use the checksum?" maxlength="800" rows="3" required></textarea>
-<div class="suggestions" aria-label="Suggested questions"><button type="button" data-question="How does process_payload use the checksum?">Explain the pipeline</button><button type="button" data-question="What does compute_checksum return?">Explain the checksum</button><button type="button" id="followup" data-question="Show me the source lines for your previous answer." hidden>Show the previous source</button></div>
-<div class="actions"><button class="primary" id="run" type="submit">Generate draft</button><button class="secondary" id="pause" type="button">Pause after search</button></div></form>
-<div id="recovery" hidden><p id="pending-copy"></p><button type="button" class="primary" id="resume">Resume conversation</button></div>
-<p id="message" role="status" aria-live="polite"></p>
-</section>
-<aside><section class="panel"><h2>Repository</h2><p class="repo-name"><a id="repo-link" href="https://github.com/nirajmohabey/Big-Doc_Bot/tree/8e924362efb90b6b27321b8b4e7eaba044c37242/evaluation/fixtures/golden_repo">Big-Doc_Bot / golden_repo ↗</a></p><p id="repo-description">The public workspace reads two Python modules from the project’s evaluation repository using deterministic tools.</p><div class="meta"><span>Pinned revision</span><code id="revision">8e92436</code></div></section>
-<section class="panel"><h2>Saved checkpoints</h2><ol id="checkpoints"><li>Search the repository</li><li>Read cited lines</li><li>Assemble the draft</li></ol><p>Each step is saved on the server. Use <strong>Pause after search</strong> to stop after the first step, then reload and resume. Reopen this browser to continue within seven days of your last saved step.</p><a class="textlink" href="/assets/recovery.json">View the recovery test ↗</a></section>
-<section class="panel"><h2>Saved conversations</h2><label for="history">In this browser</label><select id="history"><option value="">New conversation</option></select> <button type="button" class="secondary" id="new">New conversation</button></section></aside></div>
-<footer><span>Big Doc Bot</span><a href="https://github.com/nirajmohabey/Big-Doc_Bot#authors">Project team ↗</a></footer>
-</main></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#183035" />
+    <meta
+      name="description"
+      content="Ask questions about repository code, inspect cited lines and resume a saved documentation conversation."
+    />
+    <title>Big Doc Bot · Documentation workspace</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/assets/workspace.css" />
+    <script type="module" src="/assets/workspace.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to conversation</a>
+    <header class="top">
+      <div class="bar">
+        <a class="brand" href="/conversations"
+          ><span class="book" aria-hidden="true"></span>Big Doc Bot</a
+        >
+        <nav aria-label="Resources">
+          <a href="https://github.com/nirajmohabey/Big-Doc_Bot">GitHub ↗</a
+          ><a href="/docs">API</a>
+        </nav>
+      </div>
+    </header>
+    <main id="workspace">
+      <header class="intro">
+        <p class="eyebrow">Repository documentation</p>
+        <h1>Documentation workspace</h1>
+        <p>
+          Ask about a function, inspect the lines behind the answer, and pick up
+          a conversation after an interruption.
+        </p>
+      </header>
+      <div class="grid">
+        <section
+          class="panel conversation"
+          aria-labelledby="conversation-title"
+        >
+          <div class="section-title">
+            <h2 id="conversation-title">Conversation</h2>
+            <span id="session-status" class="pill">New session</span>
+          </div>
+          <div id="turns"></div>
+          <form id="compose">
+            <label for="question">Your question</label
+            ><textarea
+              id="question"
+              placeholder="How does process_payload use the checksum?"
+              maxlength="800"
+              rows="3"
+              required
+            ></textarea>
+            <div class="suggestions" aria-label="Suggested questions">
+              <button
+                type="button"
+                data-question="How does process_payload use the checksum?"
+              >
+                Explain the pipeline</button
+              ><button
+                type="button"
+                data-question="What does compute_checksum return?"
+              >
+                Explain the checksum</button
+              ><button
+                type="button"
+                id="followup"
+                data-question="Show me the source lines for your previous answer."
+                hidden
+              >
+                Show the previous source
+              </button>
+            </div>
+            <div class="actions">
+              <button class="primary" id="run" type="submit">
+                Generate draft</button
+              ><button class="secondary" id="pause" type="button">
+                Pause after search
+              </button>
+            </div>
+          </form>
+          <div id="recovery" hidden>
+            <p id="pending-copy"></p>
+            <button type="button" class="primary" id="resume">
+              Resume conversation
+            </button>
+          </div>
+          <p id="message" role="status" aria-live="polite"></p>
+        </section>
+        <aside>
+          <section class="panel">
+            <h2>Repository</h2>
+            <p class="repo-name">
+              <a
+                id="repo-link"
+                href="https://github.com/nirajmohabey/Big-Doc_Bot/tree/8e924362efb90b6b27321b8b4e7eaba044c37242/evaluation/fixtures/golden_repo"
+                >Big-Doc_Bot / golden_repo ↗</a
+              >
+            </p>
+            <p id="repo-description">
+              The public workspace reads two Python modules from the project’s
+              evaluation repository using deterministic tools.
+            </p>
+            <div class="meta">
+              <span>Pinned revision</span><code id="revision">8e92436</code>
+            </div>
+          </section>
+          <section class="panel">
+            <h2>Saved checkpoints</h2>
+            <ol id="checkpoints">
+              <li>Search the repository</li>
+              <li>Read cited lines</li>
+              <li>Assemble the draft</li>
+            </ol>
+            <p>
+              Each step is saved on the server. Use
+              <strong>Pause after search</strong> to stop after the first step,
+              then reload and resume. Reopen this browser to continue within
+              seven days of your last saved step.
+            </p>
+            <a class="textlink" href="/assets/recovery.json"
+              >View the recovery test ↗</a
+            >
+          </section>
+          <section class="panel">
+            <h2>Saved conversations</h2>
+            <label for="history">In this browser</label
+            ><select id="history">
+              <option value="">New conversation</option>
+            </select>
+            <button type="button" class="secondary" id="new">
+              New conversation
+            </button>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        <span>Big Doc Bot</span
+        ><a href="https://github.com/nirajmohabey/Big-Doc_Bot#authors"
+          >Project team ↗</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>

@@ -51,7 +51,7 @@ jobs:
           POSTGRES_DB: recovery
           POSTGRES_PASSWORD: integration
         ports:
-          - 5432/tcp
+          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d recovery"
           --health-interval 2s --health-timeout 3s --health-retries 20
@@ -65,7 +65,7 @@ jobs:
       - run: python -m pip install -r requirements-conversations.txt
       - name: Recover the same conversation with a new process and PostgreSQL
         env:
-          BIGDOC_TEST_DATABASE_URL: postgresql://postgres:integration@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/recovery
+          BIGDOC_TEST_DATABASE_URL: postgresql://postgres:integration@127.0.0.1:5432/recovery
         run: |
           python -m unittest tests.test_conversations.PostgresConcurrencyTest
           python -m evaluation.recovery_drill --postgres --output "${RUNNER_TEMP}/postgres-recovery.json"

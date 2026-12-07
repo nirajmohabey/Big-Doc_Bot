@@ -159,7 +159,8 @@ app.include_router(router)
 
 @app.get("/v1/health")
 def health():
-    return {"status": "ok", "profile": "documentation-conversations", "tools": "deterministic"}
+    return {"status": "ok", "profile": "documentation-conversations", "tools": "deterministic",
+            "release": os.environ.get("VERCEL_GIT_COMMIT_SHA")}
 
 
 @app.middleware("http")
