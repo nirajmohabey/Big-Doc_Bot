@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Worker recovery test · Big Doc Bot</title>
+    <link rel="stylesheet" href="/assets/workspace.css" />
+    <script type="module" src="/assets/recovery.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="bar">
+        <a class="brand" href="/conversations"
+          ><span class="book" aria-hidden="true"></span>Big Doc Bot</a
+        >
+        <nav aria-label="Resources">
+          <a href="/conversations">Workspace</a
+          ><a href="https://github.com/nirajmohabey/Big-Doc_Bot">GitHub ↗</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <header class="intro">
+        <p class="eyebrow">Recovery test</p>
+        <h1>What survived the restart?</h1>
+        <p>
+          The test stopped a Docker container after it saved the search result
+          and before it acknowledged the request. A replacement container opened
+          the same volume and received the request again.
+        </p>
+      </header>
+      <div class="grid">
+        <section class="panel">
+          <h2>Recorded outcome</h2>
+          <p id="status" role="status">Loading the test receipt…</p>
+          <dl id="outcomes"></dl>
+          <h2>Citations reopened by the follow-up</h2>
+          <ul id="citations"></ul>
+        </section>
+        <aside>
+          <section class="panel">
+            <h2>Reproduce the test</h2>
+            <p>
+              From the repository root, run the recovery drill with Docker. It
+              creates two containers, checks the result and removes its test
+              volume.
+            </p>
+            <pre>python -m evaluation.recovery_drill --docker</pre>
+            <p>
+              <a href="/assets/recovery.json"
+                >Download the measured result (JSON)</a
+              >
+            </p>
+            <a href="/conversations">Try pausing your own conversation →</a>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        <span>Big Doc Bot</span
+        ><a
+          href="https://github.com/nirajmohabey/Big-Doc_Bot/releases/tag/stateful-v1"
+          >Release evidence ↗</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>

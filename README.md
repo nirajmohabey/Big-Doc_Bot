@@ -4,7 +4,7 @@ Index a repository and ask for a code summary with references to the source. The
 
 ## Resumable documentation conversations
 
-[Open the documentation workspace](https://big-doc-bot.vercel.app/) · [Recovery test result](https://big-doc-bot.vercel.app/assets/recovery.json) · [Docker and CI](https://github.com/nirajmohabey/Big-Doc_Bot/actions/workflows/ci.yml)
+[Open the documentation workspace](https://big-doc-bot.vercel.app/) · [Inspect the recovery test](https://big-doc-bot.vercel.app/recovery) · [Docker and CI](https://github.com/nirajmohabey/Big-Doc_Bot/actions/workflows/ci.yml)
 
 Choose **Explain the pipeline** and **Pause after search**. Reload the page, select **Resume conversation**, then ask **Show the previous source**. Each answer cites saved lines at the repository revision used for that conversation. The public workspace uses deterministic search and source-reading tools on the two Python modules in the original evaluation fixture. The full analysis API can attach a conversation to a completed analysis of another repository. Its FAISS, model and static-analysis paths are available in the full Docker image.
 
