@@ -1,4 +1,20 @@
-# Code Intelligence Platform — API (stateless workers, disk-backed FAISS)
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS conversations
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 BIGDOC_DATABASE_URL=/data/conversations.sqlite3
+WORKDIR /app
+COPY requirements-conversations.txt ./
+RUN pip install --no-cache-dir -r requirements-conversations.txt \
+    && mkdir /data && chown 65532:65532 /data
+COPY api ./api
+COPY services ./services
+COPY configs ./configs
+COPY ingestion ./ingestion
+COPY evaluation ./evaluation
+COPY web ./web
+USER 65532:65532
+EXPOSE 8000
+CMD ["python", "-m", "uvicorn", "api.conversation_app:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Default full analysis API with the original FAISS and model runtime.
 FROM python:3.11-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,7 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt constraints.txt ./
-RUN pip install --upgrade pip && pip install -r requirements.txt -c constraints.txt
+RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 \
+    && pip install -r requirements.txt -c constraints.txt
 
 COPY . .
 

@@ -14,3 +14,6 @@ outputs/*.json
 dist/
 build/
 *.log
+.vercel
+.env*
+outputs/conversations/

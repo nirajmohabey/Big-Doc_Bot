@@ -23,6 +23,8 @@ from slowapi.errors import RateLimitExceeded
 
 from api.rate_limit import get_limiter
 from api.v1.router import router as v1_router
+from api.conversation_app import ROOT, ConversationBodyLimit, job_router, playground, router as conversation_router
+from fastapi.staticfiles import StaticFiles
 from configs.settings import get_settings
 
 
@@ -55,6 +57,11 @@ app.add_middleware(
 
 
 app.include_router(v1_router, prefix="/v1")
+app.include_router(conversation_router)
+app.add_middleware(ConversationBodyLimit)
+app.include_router(job_router)
+app.add_api_route("/conversations", playground, methods=["GET"], include_in_schema=False)
+app.mount("/assets", StaticFiles(directory=ROOT / "web"), name="conversation-assets")
 
 
 @app.get("/")
@@ -63,5 +70,6 @@ def root() -> dict:
         "service": "code-intelligence-platform",
         "version": "3.1.0",
         "api": "/v1/health",
+        "conversations": "/conversations",
         "openapi": "/docs",
     }

@@ -1,0 +1,45 @@
+{
+  "workers": {
+    "first": 242620,
+    "second": 181752,
+    "termination": "forced process exit"
+  },
+  "session_id": "0b7791d3-1ff8-4225-bcaf-0932f90fec88",
+  "turn_id": "d0e64235-4a4d-4513-a6ef-81e5d8529768",
+  "source_revision": "8e924362efb90b6b27321b8b4e7eaba044c37242",
+  "interrupted_after_checkpoint": 1,
+  "redelivered_checkpoint": 0,
+  "tool_results_after_redelivery": 1,
+  "completed_checkpoint": 3,
+  "drafts_after_recovery": 1,
+  "tool_sequence": [
+    "search_chunks",
+    "read_passages",
+    "assemble_draft"
+  ],
+  "first_draft_sha256": "b897dd3febfc103f3169761fe6bdf37a62dc703e52c7c3c956fa9022faf94832",
+  "followup_turn_id": "73a87f5d-ab7f-4d3b-8044-ede66439fa2e",
+  "durable_turns": 2,
+  "followup_based_on_turn_id": "d0e64235-4a4d-4513-a6ef-81e5d8529768",
+  "followup_citations": [
+    {
+      "relpath": "module_a.py",
+      "start_line": 1,
+      "end_line": 5,
+      "chunk_id": "module_a.py:0-180:be6b0426a8de",
+      "revision": "8e924362efb90b6b27321b8b4e7eaba044c37242",
+      "source_url": "https://github.com/nirajmohabey/Big-Doc_Bot/blob/8e924362efb90b6b27321b8b4e7eaba044c37242/evaluation/fixtures/golden_repo/module_a.py#L1-L5"
+    },
+    {
+      "relpath": "module_b.py",
+      "start_line": 1,
+      "end_line": 7,
+      "chunk_id": "module_b.py:0-168:ff4e87a9422c",
+      "revision": "8e924362efb90b6b27321b8b4e7eaba044c37242",
+      "source_url": "https://github.com/nirajmohabey/Big-Doc_Bot/blob/8e924362efb90b6b27321b8b4e7eaba044c37242/evaluation/fixtures/golden_repo/module_b.py#L1-L7"
+    }
+  ],
+  "runtime": "native processes",
+  "storage": "PostgreSQL",
+  "verified_at": "2026-12-07T19:15:45.009488+00:00"
+}

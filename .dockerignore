@@ -13,3 +13,6 @@ outputs/cache
 outputs/jobs
 outputs/evaluation
 .env
+.env.*
+.vercel
+outputs/conversations
