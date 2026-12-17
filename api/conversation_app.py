@@ -173,7 +173,11 @@ async def response_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path in ("/", "/conversations", "/recovery"):
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "frame-src https://portfolio-niraj-mohabeys-projects.vercel.app/demo-metrics.html; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
     return response
 
 

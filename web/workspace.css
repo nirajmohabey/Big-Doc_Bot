@@ -17,6 +17,14 @@ body {
   color: var(--ink);
   font-size: 16px;
 }
+.demo-metrics {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 a {
   color: var(--green);
   text-underline-offset: 3px;
