@@ -1,6 +1,7 @@
 """The original analysis worker hands its actual ingested sources to the new harness."""
 
 import asyncio
+import json
 import os
 import secrets
 import shutil
@@ -15,6 +16,7 @@ import httpx
 
 from api.conversation_app import app as public_app, store as http_store
 from api.main import app as full_app
+from api.operators import operator, operator_settings
 from configs.settings import get_settings
 from retrieval.embedder import EmbedderCache
 from services.conversations import ConversationStore, analysis_job_snapshot
@@ -36,6 +38,7 @@ class AnalysisConversationTest(unittest.TestCase):
             with patch.dict(os.environ, {
                 "CODE_INTEL_OUTPUTS_DIR": str(root), "CODE_INTEL_CACHE_DIR": str(root / "cache"),
                 "CODE_INTEL_GENERATOR_MODEL": "",
+                "CODE_INTEL_ANALYSIS_KEYS": json.dumps({"one": "a" * 32, "two": "b" * 32}),
                 "BIGDOC_DATABASE_URL": str(root / "http-checkpoints.sqlite"),
             }), patch.object(EmbedderCache, "model", new_callable=PropertyMock, return_value=FixtureEncoder()):
                 get_settings.cache_clear()
@@ -43,11 +46,12 @@ class AnalysisConversationTest(unittest.TestCase):
                 self.addCleanup(get_settings.cache_clear)
                 self.addCleanup(http_store.cache_clear)
                 job_id = str(uuid4())
-                run_analyze_job_body(job_id, "local", str(repo), None, None, 1)
-                job = read_job_record(job_id)
+                owner = operator("a" * 32)
+                run_analyze_job_body(job_id, "local", str(repo), None, None, 1, owner)
+                job = read_job_record(job_id, operator_settings(owner))
                 self.assertEqual(job["status"], "completed", job.get("error"))
                 self.assertEqual(job["result"]["files_analyzed"], 1)
-                snapshot = analysis_job_snapshot(job_id, root)
+                snapshot = analysis_job_snapshot(job_id, operator_settings(owner).outputs_dir)
                 store = ConversationStore(root / "conversations.sqlite")
                 session = store.create("saved-analysis", snapshot)
                 self.assertEqual(session["job_id"], job_id)
@@ -69,6 +73,19 @@ class AnalysisConversationTest(unittest.TestCase):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=public_app), base_url="http://public") as public:
             self.assertEqual((await public.post(import_path, json=body)).status_code, 404)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=full_app), base_url="http://full") as client:
+            self.assertEqual((await client.post(import_path, json=body)).status_code, 401)
+            client.headers["X-Analysis-Key"] = "b" * 32
+            self.assertEqual((await client.post(import_path, json=body)).status_code, 404)
+            self.assertEqual((await client.get(f"/v1/jobs/{job_id}")).status_code, 404)
+            client.headers["X-Analysis-Key"] = "a" * 32
+            job = await client.get(f"/v1/jobs/{job_id}")
+            self.assertEqual(job.status_code, 200)
+            fp = job.json()["result"]["repo_fingerprint"]
+            query = {"content": "checksum", "use_repository_index": True, "repo_fingerprint": fp}
+            other = await client.post("/v1/summarize", headers={"X-Analysis-Key": "b" * 32}, json=query)
+            self.assertEqual(other.status_code, 400)
+            result = await client.post("/v1/summarize", json=query)
+            self.assertTrue(result.json()["retrieval_used"], result.text)
             created = await client.post(import_path, json=body)
             self.assertEqual(created.status_code, 200, created.text)
             self.assertEqual((created.json()["job_id"], created.json()["revision"]), (job_id, revision))

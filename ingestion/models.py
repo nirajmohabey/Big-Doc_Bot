@@ -24,3 +24,4 @@ class IngestionResult:
     repo_fingerprint: str
     temp_clone_root: Path | None = None  # set when a temp Git clone was created
     commit_sha: str | None = None  # HEAD when root is a git checkout (optional)
+    contents: dict[str, str] = field(default_factory=dict)  # Never re-open paths from a scan.

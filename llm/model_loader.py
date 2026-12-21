@@ -34,8 +34,9 @@ def load_generator(model_path: str, local_files_only: bool = False) -> Optional[
         return None
     path = model_path.strip()
     try:
-        rev = (get_settings().generator_revision or "").strip() or None
-        tok_kw = {"local_files_only": local_files_only, "trust_remote_code": True}
+        settings = get_settings()
+        rev = settings.generator_revision if path == settings.generator_model else settings.generator_baseline_revision
+        tok_kw = {"local_files_only": local_files_only, "trust_remote_code": False}
         if rev is not None:
             tok_kw["revision"] = rev
         tokenizer = AutoTokenizer.from_pretrained(path, **tok_kw)
@@ -55,13 +56,14 @@ def load_generator(model_path: str, local_files_only: bool = False) -> Optional[
 
         m_kw: dict = {
             "device_map": device_map,
+            "trust_remote_code": False,
+            "use_safetensors": True,
             "torch_dtype": dtype,
             "local_files_only": local_files_only,
         }
         if rev is not None:
             m_kw["revision"] = rev
         if use_causal:
-            m_kw["trust_remote_code"] = True
             model = AutoModelForCausalLM.from_pretrained(path, **m_kw)
             is_causal = True
         else:

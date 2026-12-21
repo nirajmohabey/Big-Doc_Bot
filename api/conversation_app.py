@@ -1,5 +1,6 @@
 """Public, model-free profile of the repository documentation service."""
 import hashlib
+import ipaddress
 import os
 import re
 from contextlib import contextmanager
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from api.operators import Operator, operator_settings
 from services.conversations import CapacityError, ConflictError, ConversationStore, analysis_job_snapshot, fixture_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,16 +29,16 @@ class ConversationBodyLimit:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         path = scope.get("path", "")
-        if (scope["type"] != "http" or scope["method"] != "POST" or
-                not (path.startswith("/v1/conversations") or path.endswith("/conversation"))):
+        if scope["type"] != "http" or scope["method"] != "POST":
             return await self.app(scope, receive, send)
+        limit = 65536 if path.rstrip("/") == "/v1/summarize" else 8192
         payload = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             part = message.get("body", b"")
-            if len(payload) + len(part) > 8192:
+            if len(payload) + len(part) > limit:
                 return await JSONResponse({"detail": "Request too large."}, status_code=413)(scope, receive, send)
             payload.extend(part)
             if not message.get("more_body"):
@@ -111,11 +113,24 @@ def view(session_id, result):
     return {**result, "session_id": str(session_id)}
 
 
+def public_bucket(request: Request) -> str:
+    host = request.client.host if request.client else "unknown"
+    if os.environ.get("VERCEL"):
+        host = request.headers.get("x-vercel-forwarded-for", host).split(",")[0].strip()
+    try:
+        ip = ipaddress.ip_address(host)
+        if isinstance(ip, ipaddress.IPv6Address):
+            host = str(ip.ipv4_mapped or ipaddress.ip_network((ip, 64), strict=False))
+    except ValueError:
+        host = "unknown"
+    return hashlib.sha256(host.encode()).hexdigest()
+
+
 @router.post("")
-def start(body: SessionRequest):
+def start(request: Request, body: SessionRequest):
     key = session_key(body.session_id, body.token.get_secret_value())
     with errors():
-        return view(body.session_id, store().create(key, fixture_snapshot()))
+        return view(body.session_id, store().create(key, fixture_snapshot(), public_client=public_bucket(request)))
 
 
 @router.get("/{session_id}")
@@ -143,13 +158,10 @@ def source(session_id: UUID, chunk_id: str = Query(min_length=1, max_length=1024
 
 
 @job_router.post("/{job_id}/conversation")
-def from_analysis(job_id: UUID, body: SessionRequest):
-    # Only the trusted full analysis API can attach an operator's completed job.
-    from configs.settings import get_settings
-
+def from_analysis(job_id: UUID, body: SessionRequest, owner: Operator):
     key = session_key(body.session_id, body.token.get_secret_value())
     with errors():
-        snapshot = analysis_job_snapshot(str(job_id), get_settings().outputs_dir)
+        snapshot = analysis_job_snapshot(str(job_id), operator_settings(owner).outputs_dir)
         return view(body.session_id, store().create(key, snapshot))
 
 

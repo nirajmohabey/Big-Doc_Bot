@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 venv/
 .env
+/output/
+report_*.pdf
+outputs/operators/
 outputs/cache/
 outputs/jobs/
 outputs/evaluation/

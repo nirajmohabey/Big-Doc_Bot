@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from filelock import FileLock, Timeout
+
 from configs.settings import Settings, get_settings
 from infrastructure.jobs.concurrency import get_analyze_semaphore
 from infrastructure.metrics import incr, observe_job_duration_ms, record_error
@@ -18,6 +20,27 @@ from services.analyze_service import execute_analyze
 logger = logging.getLogger(__name__)
 
 JobState = Literal["pending", "running", "completed", "failed"]
+
+
+class QueueFull(Exception):
+    """No room for another pending, running or retained analysis."""
+
+
+def _reserve(settings: Settings, job_id: str):
+    jobs = settings.outputs_dir / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    try:
+        with FileLock(jobs / ".admission.lock", timeout=2):
+            records = list(jobs.glob("*/status.json"))
+            if len(records) >= 64:
+                raise QueueFull("Archive completed jobs before submitting more.")
+            active = sum(json.loads(p.read_text(encoding="utf-8"))["status"] in ("pending", "running")
+                         for p in records)
+            if active >= 4:
+                raise QueueFull("Four analyses are already queued or running. Retry later.")
+            write_status(job_id, "pending", None, settings)
+    except Timeout as exc:
+        raise QueueFull("Job admission is busy. Retry later.") from exc
 
 
 def new_job_id() -> str:
@@ -38,7 +61,9 @@ def write_status(job_id: str, status: JobState, error: str | None, settings: Set
         "error": error,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
-    (root / "status.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    pending = root / f"{uuid.uuid4()}.tmp"
+    pending.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    pending.replace(root / "status.json")
 
 
 def read_job_record(job_id: str, settings: Settings | None = None) -> dict[str, Any]:
@@ -65,8 +90,9 @@ def run_analyze_job_body(
     url: str | None,
     branch: str | None,
     max_files: int | None,
+    owner: str | None = None,
 ) -> None:
-    settings = get_settings()
+    settings = get_settings().for_operator(owner) if owner is not None else get_settings()
     sem = get_analyze_semaphore(settings)
     t_queue0 = time.perf_counter()
     acquired = sem.acquire(timeout=7200.0)
@@ -139,13 +165,18 @@ def submit_analyze_job(
     url: str | None,
     branch: str | None,
     max_files: int | None,
+    owner: str,
 ) -> str:
-    settings = get_settings()
+    settings = get_settings().for_operator(owner)
     job_id = new_job_id()
-    write_status(job_id, "pending", None, settings)
+    _reserve(settings, job_id)
     from infrastructure.jobs.backend import get_analyze_job_backend
 
-    backend = get_analyze_job_backend(settings)
-    backend.submit_analyze(job_id, kind, path, url, branch, max_files)
+    try:
+        backend = get_analyze_job_backend(settings)
+        backend.submit_analyze(job_id, kind, path, url, branch, max_files, owner)
+    except Exception:
+        write_status(job_id, "failed", "Job dispatch failed", settings)
+        raise
     incr("jobs_submitted")
     return job_id

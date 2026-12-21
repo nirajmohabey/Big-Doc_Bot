@@ -34,12 +34,13 @@ def run_analyze_job_task(
     url: str | None,
     branch: str | None,
     max_files_marker: int,
+    owner: str,
 ) -> None:
     """max_files_marker is -1 when max_files is None."""
     from services.jobs import run_analyze_job_body
 
     mf = None if max_files_marker < 0 else max_files_marker
-    run_analyze_job_body(job_id, kind, path, url, branch, mf)
+    run_analyze_job_body(job_id, kind, path, url, branch, mf, owner)
 
 
 def dispatch_celery_analyze(
@@ -49,6 +50,7 @@ def dispatch_celery_analyze(
     url: str | None,
     branch: str | None,
     max_files: int | None,
+    owner: str,
 ) -> None:
     marker = -1 if max_files is None else max_files
-    run_analyze_job_task.delay(job_id, kind, path, url, branch, marker)
+    run_analyze_job_task.delay(job_id, kind, path, url, branch, marker, owner)

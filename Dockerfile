@@ -33,6 +33,9 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 \
     && pip install -r requirements.txt -c constraints.txt
 
 COPY . .
+ENV HOME=/home/worker
+RUN mkdir -p /home/worker /app/outputs && chown -R 65532:65532 /home/worker /app/outputs
+USER 65532:65532
 
 EXPOSE 8000
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

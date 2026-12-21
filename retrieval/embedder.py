@@ -37,7 +37,9 @@ class EmbedderCache:
 
             rev = self._embedding_revision_norm()
             kwargs = {"revision": rev} if rev else {}
-            self._model = SentenceTransformer(self._model_id, **kwargs)
+            self._model = SentenceTransformer(
+                self._model_id, trust_remote_code=False, model_kwargs={"use_safetensors": True}, **kwargs
+            )
         return self._model
 
     def encode_chunks(

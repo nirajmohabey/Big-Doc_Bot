@@ -16,6 +16,8 @@ from services.conversation_tools import assemble_draft, read_passages, search_ch
 __all__ = ["ConversationStore", "ConflictError", "CapacityError", "analysis_job_snapshot", "fixture_snapshot"]
 STEPS = 3
 MAX_TURNS = 12
+PUBLIC_CLIENT_LIMIT = 8
+RESERVATION_SECONDS = 10 * 60
 MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 
 
@@ -46,6 +48,8 @@ class ConversationStore:
             conn.execute("""CREATE TABLE IF NOT EXISTS bigdoc_conversations (
                 session_id TEXT PRIMARY KEY, expires_at BIGINT NOT NULL,
                 snapshot TEXT NOT NULL, turns TEXT NOT NULL)""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS bigdoc_public_slots (
+                session_id TEXT PRIMARY KEY, client TEXT NOT NULL)""")
 
     @contextmanager
     def _transaction(self, *, write=False):
@@ -94,20 +98,33 @@ class ConversationStore:
         self._execute(conn, "UPDATE bigdoc_conversations SET turns=?,expires_at=? WHERE session_id=?",
                       (json.dumps(turns, ensure_ascii=False), int(time.time()) + MAX_AGE_SECONDS, session_id))
 
-    def create(self, session_id: str, snapshot: Snapshot) -> dict:
+    def create(self, session_id: str, snapshot: Snapshot, *, public_client: str | None = None) -> dict:
         _identifier(session_id)
         with self._transaction(write=True) as conn:
             self._creation_lock(conn)
             now = int(time.time())
             self._execute(conn, "DELETE FROM bigdoc_conversations WHERE expires_at<=?", (now,))
+            conn.execute("""DELETE FROM bigdoc_public_slots
+                            WHERE session_id NOT IN (SELECT session_id FROM bigdoc_conversations)""")
             try:
                 existing, turns = self._load(conn, session_id)
             except KeyError:
                 count = conn.execute("SELECT count(*) FROM bigdoc_conversations").fetchone()[0]
                 if count >= self.max_sessions:
                     raise CapacityError("Conversation capacity reached. Retry after an inactive session expires.")
+                ttl = MAX_AGE_SECONDS
+                if public_client is not None:
+                    # Keep one eighth of the store available for operator analyses.
+                    public_count = conn.execute("SELECT count(*) FROM bigdoc_public_slots").fetchone()[0]
+                    client_count = self._execute(
+                        conn, "SELECT count(*) FROM bigdoc_public_slots WHERE client=?", (public_client,)
+                    ).fetchone()[0]
+                    if public_count >= self.max_sessions - self.max_sessions // 8 or client_count >= PUBLIC_CLIENT_LIMIT:
+                        raise CapacityError("Public conversation limit reached. Reopen a saved conversation or retry later.")
+                    ttl = RESERVATION_SECONDS
+                    self._execute(conn, "INSERT INTO bigdoc_public_slots VALUES (?,?)", (session_id, public_client))
                 self._execute(conn, "INSERT INTO bigdoc_conversations VALUES (?,?,?,?)",
-                              (session_id, now + MAX_AGE_SECONDS, json.dumps(snapshot, ensure_ascii=False), "[]"))
+                              (session_id, now + ttl, json.dumps(snapshot, ensure_ascii=False), "[]"))
                 return self._view(session_id, snapshot, [])
             if any(snapshot[key] != existing[key] for key in ("fingerprint", "revision", "repository", "path_prefix", "job_id")):
                 raise ConflictError("This conversation already belongs to another source snapshot.")

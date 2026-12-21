@@ -19,6 +19,7 @@ class AnalyzeJobBackend(Protocol):
         url: str | None,
         branch: str | None,
         max_files: int | None,
+        owner: str,
     ) -> None:
         ...
 
@@ -32,11 +33,12 @@ class LocalThreadBackend:
         url: str | None,
         branch: str | None,
         max_files: int | None,
+        owner: str,
     ) -> None:
         from infrastructure.job_executor import submit_job
         from services.jobs import run_analyze_job_body
 
-        submit_job(run_analyze_job_body, job_id, kind, path, url, branch, max_files)
+        submit_job(run_analyze_job_body, job_id, kind, path, url, branch, max_files, owner)
 
 
 class CeleryBackend:
@@ -48,10 +50,11 @@ class CeleryBackend:
         url: str | None,
         branch: str | None,
         max_files: int | None,
+        owner: str,
     ) -> None:
         from infrastructure.jobs.celery_app import dispatch_celery_analyze
 
-        dispatch_celery_analyze(job_id, kind, path, url, branch, max_files)
+        dispatch_celery_analyze(job_id, kind, path, url, branch, max_files, owner)
 
 
 def get_analyze_job_backend(settings: Settings | None = None) -> AnalyzeJobBackend:

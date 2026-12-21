@@ -53,16 +53,6 @@ def _chunks_by_file(chunks: list[CodeChunk]) -> dict[str, list[CodeChunk]]:
     return dict(m)
 
 
-def _file_text_from_root(root: Path, relpath: str, file_chunks: list[CodeChunk]) -> str:
-    p = root / relpath
-    if p.is_file():
-        try:
-            return p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            pass
-    return "\n\n".join(c.content for c in file_chunks)
-
-
 def _pool_workers(configured: int, n_tasks: int, cap: int = 32) -> int:
     if n_tasks <= 1:
         return 1
@@ -97,11 +87,11 @@ def execute_analyze(
     if kind == "local":
         if not path:
             raise ValueError("local source requires path")
-        ingestion = ingest_local_path(path, branch=branch, settings=settings)
+        ingestion = ingest_local_path(path, branch=branch, settings=settings, max_files=max_files)
     elif kind == "github":
         if not url:
             raise ValueError("github source requires url")
-        ingestion = ingest_github_url(url, branch=branch, settings=settings)
+        ingestion = ingest_github_url(url, branch=branch, settings=settings, max_files=max_files)
         tmp_ingest = ingestion
     else:
         raise ValueError(f"unknown source kind {kind}")
@@ -123,14 +113,11 @@ def execute_analyze(
 
         by_file = _chunks_by_file(ingestion.chunks)
         keys = sorted(by_file.keys())
-        if max_files is not None:
-            keys = keys[: max_files]
 
         timers.start("prep_ms")
 
         def prep_one(rel: str) -> tuple[str, str, str, str, set[str] | None]:
-            fchunks = by_file[rel]
-            text = _file_text_from_root(ingestion.root, rel, fchunks)
+            text = ingestion.contents[rel]
             ext_lang = language_for_path(rel)
             lang = refine_language(text, ext_lang)
             query = f"File {rel} purpose and behavior:\n{text[:1200]}"
@@ -169,7 +156,7 @@ def execute_analyze(
         timers.start("cache_lookup_ms")
         if settings.analyze_insight_cache and gen is not None:
             for i, rel in enumerate(keys):
-                full_text = _file_text_from_root(ingestion.root, rel, by_file[rel])
+                full_text = ingestion.contents[rel]
                 hits = hits_per_file[i]
                 sig = retrieval_signature(hits)
                 ck = insight_cache_key(rel, full_text, sig, settings)
@@ -228,7 +215,7 @@ def execute_analyze(
             ins = insights[i]
             assert ins is not None
             hits = hits_per_file[i]
-            full_text = _file_text_from_root(ingestion.root, rel, by_file[rel])
+            full_text = ingestion.contents[rel]
             rows.append((rel, lang, ins, hits, full_text))
 
         timers.start("lint_ms")

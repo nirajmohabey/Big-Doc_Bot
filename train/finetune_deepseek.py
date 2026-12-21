@@ -5,16 +5,20 @@ from transformers import AutoTokenizer, AutoModelForCausalLM, TrainingArguments,
 from peft import get_peft_model, LoraConfig, TaskType
 
 # Paths
-MODEL_ID = "deepseek-ai/deepseek-coder-1.3b"
+# Provision audited safetensors locally before training.
+MODEL_ID = os.environ["CODE_INTEL_DEEPSEEK_CHECKPOINT"]
+if not os.path.isdir(MODEL_ID):
+    raise ValueError("CODE_INTEL_DEEPSEEK_CHECKPOINT must be a local directory")
 MODEL_DIR = "models/deepseek-coder-1.3b"
 DATA_PATH = "data/processed/all_repos_code_summarized.json"
 
 # Load tokenizer and base model
-tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=True)
+tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=False, local_files_only=True)
 model = AutoModelForCausalLM.from_pretrained(
     MODEL_ID,
+    use_safetensors=True,
     torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-    trust_remote_code=True
+    trust_remote_code=False, local_files_only=True
 )
 
 # Apply LoRA for efficient fine-tuning
