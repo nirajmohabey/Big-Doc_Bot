@@ -50,6 +50,11 @@ function sessionPath() {
 async function api(url, body, authenticated = true) {
   const headers = {};
   if (authenticated) headers.Authorization = "Bearer " + active.token;
+  else if (active.jobId) {
+    const key = $("analysis-key").value;
+    if (!key) throw new Error("Enter your analysis key to open this job.");
+    headers["X-Analysis-Key"] = key;
+  }
   if (body) headers["Content-Type"] = "application/json";
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
@@ -125,6 +130,7 @@ function render() {
       ? "Draft saved"
       : "New session";
   const job = active?.jobId || (!active && requestedJob);
+  $("analysis-key-label").hidden = !job || !!active?.created;
   const [first, second] = $("compose").querySelectorAll("[data-question]");
   first.textContent = job ? "Summarize the repository" : "Explain the pipeline";
   first.dataset.question = job
@@ -238,6 +244,7 @@ async function createRemote() {
     { session_id: active.id, token: active.token },
     false,
   );
+  $("analysis-key").value = "";
   active.created = true;
   save(active);
 }

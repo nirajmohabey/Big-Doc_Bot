@@ -30,17 +30,20 @@ if r.status_code != 200:
 st.subheader("Liveness (`GET /v1/health`)")
 st.json(r.json())
 
+key = st.text_input("Analysis key", type="password")
+headers = {"X-Analysis-Key": key}
+
 tab1, tab2 = st.tabs(["Analyze local repo (async job)", "Summarize snippet"])
 
 with tab1:
-    path = st.text_input("Local repository path", value=".")
-    max_files = st.number_input("max_files (optional)", min_value=1, value=5)
+    repository = st.text_input("Configured repository name")
+    max_files = st.number_input("max_files", min_value=1, max_value=128, value=5)
     if st.button("POST /v1/jobs/analyze"):
         body = {
-            "source": {"kind": "local", "path": path, "url": None, "branch": None},
+            "source": {"kind": "local", "repository": repository},
             "max_files": int(max_files),
         }
-        pr = httpx.post(f"{API}/v1/jobs/analyze", json=body, timeout=60.0)
+        pr = httpx.post(f"{API}/v1/jobs/analyze", json=body, headers=headers, timeout=60.0)
         st.write("HTTP", pr.status_code)
         if pr.status_code != 200:
             st.json(pr.json() if pr.content else {})
@@ -51,7 +54,10 @@ with tab1:
         status = "pending"
         last = {}
         for _ in range(600):
-            jr = httpx.get(f"{API}/v1/jobs/{job_id}", timeout=60.0)
+            jr = httpx.get(f"{API}/v1/jobs/{job_id}", headers=headers, timeout=60.0)
+            if jr.status_code != 200:
+                st.error("Job status unavailable.")
+                st.stop()
             last = jr.json()
             status = last.get("status", "")
             if status in ("completed", "failed"):
@@ -78,6 +84,6 @@ with tab2:
             "use_repository_index": use_idx,
             "repo_fingerprint": fp or None,
         }
-        sr = httpx.post(f"{API}/v1/summarize", json=body, timeout=120.0)
+        sr = httpx.post(f"{API}/v1/summarize", json=body, headers=headers, timeout=120.0)
         st.write("HTTP", sr.status_code)
         st.json(sr.json())

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,19 @@ class Settings(BaseSettings):
     )
 
     project_root: Path = Field(default_factory=lambda: Path(__file__).resolve().parent.parent)
+
+    # Operator names are stable identities, independent of API key rotation.
+    analysis_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    local_repositories: dict[str, Path] = Field(default_factory=dict)
+
+    def for_operator(self, owner: str) -> "Settings":
+        # The same namespace is used in API and task worker processes.
+        if len(owner) != 64 or any(char not in "0123456789abcdef" for char in owner):
+            raise ValueError("Invalid operator")
+        return self.model_copy(update={
+            "outputs_dir": self.outputs_dir / "operators" / owner,
+            "cache_dir": self.cache_dir / "operators" / owner,
+        })
 
     # Embeddings
     embedding_model: str = Field(
@@ -45,6 +58,7 @@ class Settings(BaseSettings):
         default=None,
         description="HF git revision for generator tokenizer+weights when using a Hub id",
     )
+    generator_baseline_revision: Optional[str] = None
     generator_baseline_model: Optional[str] = Field(
         default=None,
         description="Second model for evaluation compare (e.g. base checkpoint)",
@@ -68,6 +82,22 @@ class Settings(BaseSettings):
         default=True,
         description="On CUDA OOM, retry generation with smaller sub-batches",
     )
+
+    @model_validator(mode="after")
+    def pin_hub_models(self):
+        pins = {
+            "sentence-transformers/all-MiniLM-L6-v2": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+            "google/flan-t5-small": "0fc9ddf78a1e988dac52e2dac162b0ede4fd74ab",
+        }
+        for role in ("embedding", "generator", "generator_baseline"):
+            name = getattr(self, f"{role}_model")
+            if not name or Path(name).is_dir():
+                continue
+            revision = getattr(self, f"{role}_revision") or pins.get(name)
+            if not revision or len(revision) != 40 or any(c not in "0123456789abcdef" for c in revision):
+                raise ValueError(f"Set the full Hub commit SHA in CODE_INTEL_{role.upper()}_REVISION")
+            setattr(self, f"{role}_revision", revision)
+        return self
 
     # Paths
     outputs_dir: Path = Field(default_factory=lambda: Path(__file__).resolve().parent.parent / "outputs")

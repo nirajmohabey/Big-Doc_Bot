@@ -1,4 +1,7 @@
 import hashlib
+import os
+import stat
+from bisect import bisect_right
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -45,11 +48,7 @@ def chunk_text(
         piece = text[start_char:end_char]
 
         def line_for_offset(off: int) -> int:
-            for li, ls in enumerate(line_starts):
-                next_ls = line_starts[li + 1] if li + 1 < len(line_starts) else n
-                if ls <= off < next_ls:
-                    return li + 1
-            return len(lines)
+            return bisect_right(line_starts, off)
 
         sl = line_for_offset(start_char)
         el = line_for_offset(max(end_char - 1, start_char))
@@ -77,20 +76,38 @@ def chunk_text(
     return [c for c in chunks if c.content]
 
 
+MAX_FILE_BYTES = 512 * 1024
+MAX_TREE_ENTRIES = 20_000
+
+
 def iter_files_with_content(
     root: Path,
     extensions: tuple[str, ...],
 ) -> Iterator[tuple[str, str]]:
-    """Yield (posix_relpath, utf-8 content) for text files under root."""
-    root = root.resolve()
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if path.suffix.lower() not in extensions:
-            continue
-        try:
-            data = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        rel = path.relative_to(root).as_posix()
-        yield rel, data
+    """Read regular files once. Never traverse links or Windows junctions."""
+    root = root.resolve(strict=True)
+    seen = 0
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        seen += len(dirs) + len(files)
+        if seen > MAX_TREE_ENTRIES:
+            raise ValueError("Repository contains too many entries")
+        directory = Path(folder)
+        dirs[:] = sorted(name for name in dirs if name != ".git"
+                         and (directory / name).resolve() == directory / name)
+        for name in sorted(files):
+            path = directory / name
+            if path.suffix.lower() not in extensions:
+                continue
+            try:
+                if not stat.S_ISREG(path.lstat().st_mode) or path.resolve(strict=True) != path:
+                    continue
+                flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+                with os.fdopen(os.open(path, flags), "rb") as source:
+                    if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                        continue
+                    raw = source.read(MAX_FILE_BYTES + 1)
+            except OSError:
+                continue
+            if len(raw) > MAX_FILE_BYTES:
+                raise ValueError("Source file exceeds 512 KiB")
+            yield path.relative_to(root).as_posix(), raw.decode("utf-8", errors="replace")

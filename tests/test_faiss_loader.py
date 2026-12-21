@@ -8,4 +8,4 @@ from infrastructure.faiss_loader import load_persisted_faiss_store
 
 def test_missing_index_raises_file_not_found():
     with pytest.raises(FileNotFoundError):
-        load_persisted_faiss_store("__nonexistent_fingerprint__", get_settings())
+        load_persisted_faiss_store("0" * 24, get_settings())

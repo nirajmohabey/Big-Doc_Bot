@@ -4,23 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
-import shutil
 import time
-from pathlib import Path
 
 import numpy as np
 
 from configs.settings import Settings, get_settings
-from infrastructure.faiss_loader import manifest_matches_settings
+from infrastructure.faiss_loader import file_digest, index_directory, load_persisted_faiss_store
 from ingestion.models import CodeChunk, IngestionResult
 from retrieval.embedder import EmbedderCache, encode_queries
 from retrieval.vector_store import FaissCodeStore
 
 logger = logging.getLogger(__name__)
-
-
-def _index_dir(settings: Settings, repo_fp: str) -> Path:
-    return settings.cache_dir / "faiss" / repo_fp
 
 
 def build_or_load_store(
@@ -29,34 +23,17 @@ def build_or_load_store(
 ) -> tuple[FaissCodeStore, np.ndarray | None, dict[str, float]]:
     settings = settings or get_settings()
     timings: dict[str, float] = {}
-    out_dir = _index_dir(settings, ingestion.repo_fingerprint)
+    out_dir = index_directory(settings, ingestion.repo_fingerprint)
     embedder = EmbedderCache(settings)
 
-    manifest_path = out_dir / "manifest.json"
-    index_ok = (out_dir / "index.faiss").is_file() and (out_dir / "chunks.json").is_file()
-    if index_ok:
-        stale = False
-        if manifest_path.is_file():
-            try:
-                man = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if not manifest_matches_settings(man, settings):
-                    stale = True
-            except (json.JSONDecodeError, OSError):
-                stale = True
-        else:
-            stale = True
-        if stale:
-            logger.warning(
-                "invalidating FAISS cache at %s (missing or mismatched embedding_model)",
-                out_dir,
-            )
-            shutil.rmtree(out_dir, ignore_errors=True)
-            out_dir.mkdir(parents=True, exist_ok=True)
-        else:
+    if (out_dir / "manifest.json").is_file():
+        try:
             t0 = time.perf_counter()
-            store = FaissCodeStore.load(out_dir)
+            store, _ = load_persisted_faiss_store(ingestion.repo_fingerprint, settings)
             timings["faiss_load_ms"] = (time.perf_counter() - t0) * 1000.0
             return store, None, timings
+        except (ValueError, OSError):
+            logger.warning("Rebuilding stale FAISS cache for %s", ingestion.repo_fingerprint)
 
     if not ingestion.chunks:
         raise ValueError("No chunks ingested")
@@ -77,6 +54,10 @@ def build_or_load_store(
     (out_dir / "manifest.json").write_text(
         json.dumps(
             {
+                "fingerprint": ingestion.repo_fingerprint,
+                "dimension": dim,
+                "index_sha256": file_digest(out_dir / "index.faiss"),
+                "chunks_sha256": file_digest(out_dir / "chunks.json"),
                 "branch": ingestion.branch,
                 "source": ingestion.source,
                 "n_chunks": len(chs),

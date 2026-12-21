@@ -1,36 +1,32 @@
-"""Repository ingestion: local paths and shallow Git clones with branch selection."""
+"""Repository ingestion: approved local paths and bounded GitHub branch archives."""
 
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
+import stat
 import subprocess
-import tempfile
+import time
+import zipfile
+from collections.abc import Iterable, Iterator
+from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote
+
 
 from configs.settings import Settings, get_settings
-from ingestion.chunker import chunk_text, iter_files_with_content
+from ingestion.chunker import MAX_FILE_BYTES, MAX_TREE_ENTRIES, chunk_text, iter_files_with_content
 from ingestion.language import language_for_path, refine_language
 from ingestion.models import CodeChunk, IngestionResult
 from ingestion.notebooks import notebook_to_code
 
 
-def _fingerprint_local(root: Path, extensions: tuple[str, ...]) -> str:
-    parts: list[str] = []
-    root = root.resolve()
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix.lower() not in extensions:
-            continue
-        try:
-            st = path.stat()
-            rel = path.relative_to(root).as_posix()
-            parts.append(f"{rel}:{st.st_size}:{int(st.st_mtime)}")
-        except OSError:
-            continue
-    blob = "\n".join(parts).encode("utf-8")
-    return hashlib.sha256(blob).hexdigest()[:24]
+MAX_FILES = 128
+MAX_BYTES = 4 * 1024 * 1024
+MAX_ARCHIVE = 16 * 1024 * 1024
+MAX_CHUNKS = 4096
 
 
 def _fingerprint_chunks(chunks: list[CodeChunk]) -> str:
@@ -38,44 +34,46 @@ def _fingerprint_chunks(chunks: list[CodeChunk]) -> str:
     return hashlib.sha256(blob).hexdigest()[:24]
 
 
-def _chunks_for_file(relpath: str, content: str, root: Path, settings: Settings) -> list[CodeChunk]:
-    path = root / relpath
+def _chunks_for_file(relpath: str, content: str) -> list[CodeChunk]:
+    path = Path(relpath)
     if path.suffix.lower() == ".ipynb":
-        content = notebook_to_code(path)
+        content = notebook_to_code(content)
     ext_lang = language_for_path(relpath)
     lang = refine_language(content, ext_lang)
     return chunk_text(content, relpath, lang)
 
 
-def _collect_chunks_from_root(root: Path, settings: Settings) -> list[CodeChunk]:
-    exts = settings.allowed_extensions
-    files = list(iter_files_with_content(root, exts))
-    w = settings.ingestion_file_workers
-
-    if w <= 1 or len(files) <= 1:
-        chunks: list[CodeChunk] = []
-        for relpath, content in files:
-            chunks.extend(_chunks_for_file(relpath, content, root, settings))
-        return chunks
-
-    workers = min(w, len(files), 32)
-
-    def _one(item: tuple[str, str]) -> list[CodeChunk]:
-        return _chunks_for_file(item[0], item[1], root, settings)
-
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        lists = list(pool.map(_one, files))
-    merged: list[CodeChunk] = []
-    for lst in lists:
-        merged.extend(lst)
-    merged.sort(key=lambda c: (c.relpath, c.start_line))
-    return merged
+def _collect_chunks(
+    sources: Iterable[tuple[str, str]], settings: Settings, max_files: int | None,
+) -> tuple[list[CodeChunk], dict[str, str]]:
+    files = {}
+    total = 0
+    limit = MAX_FILES if max_files is None else max_files
+    if not 1 <= limit <= MAX_FILES:
+        raise ValueError(f"Select between 1 and {MAX_FILES} files")
+    for relpath, content in sources:
+        total += len(content.encode("utf-8"))
+        if total > MAX_BYTES or len(relpath) > 512:
+            raise ValueError("Source tree or path exceeds analysis limits")
+        files[relpath] = content
+        if len(files) == limit:
+            break
+    workers = min(settings.ingestion_file_workers, len(files), 32)
+    if workers <= 1:
+        chunks = [c for name, text in files.items() for c in _chunks_for_file(name, text)]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            chunks = [c for group in pool.map(_chunks_for_file, files, files.values()) for c in group]
+    if len(chunks) > MAX_CHUNKS:
+        raise ValueError("Too many source chunks")
+    return chunks, files
 
 
 def ingest_local_path(
     path: str | Path,
     branch: str | None = None,
     settings: Settings | None = None,
+    max_files: int | None = None,
 ) -> IngestionResult:
     settings = settings or get_settings()
     root = Path(path).resolve()
@@ -83,13 +81,16 @@ def ingest_local_path(
         raise FileNotFoundError(f"Not a directory: {root}")
 
     br = branch or _detect_git_branch(root) or settings.default_branch
-    chunks = _collect_chunks_from_root(root, settings)
-    fp = _fingerprint_local(root, settings.allowed_extensions)
+    chunks, contents = _collect_chunks(
+        iter_files_with_content(root, settings.allowed_extensions), settings, max_files
+    )
+    fp = _fingerprint_chunks(chunks)
     return IngestionResult(
         root=root,
         branch=br,
         source="local",
         chunks=chunks,
+        contents=contents,
         repo_fingerprint=fp,
         commit_sha=_git_head_sha(root),
     )
@@ -128,60 +129,68 @@ def _detect_git_branch(root: Path) -> str | None:
     return None
 
 
+def github_source(url: str, branch: str) -> tuple[str, str]:
+    """Return the slug and ref, never a user-provided network location."""
+    match = re.fullmatch(r"https://github\.com/([a-zA-Z0-9-]{1,39})/([a-zA-Z0-9_.-]{1,104})/?", url)
+    if not match or match[2].removesuffix(".git") in ("", ".", ".."):
+        raise ValueError("Use an HTTPS GitHub repository URL")
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*", branch) or ".." in branch or "." in branch.split("/"):
+        raise ValueError("Invalid branch name")
+    return f"{match[1]}/{match[2].removesuffix('.git')}", branch
+
+
+def _download_archive(slug: str, branch: str) -> BytesIO:
+    import requests
+
+    url = f"https://codeload.github.com/{slug}/zip/refs/heads/{quote(branch)}"
+    data = BytesIO()
+    deadline = time.monotonic() + 60
+    with requests.Session() as client:
+        client.trust_env = False
+        with client.get(url, timeout=(5, 10), stream=True, allow_redirects=False) as response:
+            if response.status_code != 200:
+                raise ValueError("Cannot download this public GitHub branch")
+            for block in response.iter_content(64 * 1024):
+                if data.tell() + len(block) > MAX_ARCHIVE or time.monotonic() > deadline:
+                    raise ValueError("GitHub download exceeded its time or size limit")
+                data.write(block)
+    return data
+
+
+def _archive_files(archive: zipfile.ZipFile, settings: Settings) -> Iterator[tuple[str, str]]:
+    if len(archive.filelist) > MAX_TREE_ENTRIES:
+        raise ValueError("Repository contains too many entries")
+    for entry in sorted(archive.infolist(), key=lambda item: item.filename):
+        mode = stat.S_IFMT(entry.external_attr >> 16)
+        if entry.is_dir() or mode not in (0, stat.S_IFREG):
+            continue
+        _, _, rel = entry.filename.partition("/")
+        if not rel or "\\" in rel or ":" in rel or any(p in ("", ".", "..") for p in rel.split("/")):
+            continue
+        if Path(rel).suffix.lower() not in settings.allowed_extensions:
+            continue
+        if entry.file_size > MAX_FILE_BYTES:
+            raise ValueError("Source file exceeds 512 KiB")
+        yield rel, archive.read(entry).decode("utf-8", errors="replace")
+
+
 def ingest_github_url(
     url: str,
     branch: str | None = None,
     settings: Settings | None = None,
+    max_files: int | None = None,
 ) -> IngestionResult:
     settings = settings or get_settings()
-    parsed = urlparse(url.strip())
-    if "github.com" not in (parsed.netloc or ""):
-        raise ValueError("URL must be a github.com repository")
-
-    path_parts = [p for p in parsed.path.strip("/").split("/") if p]
-    if len(path_parts) < 2:
-        raise ValueError("Invalid GitHub URL")
-
-    br = branch or settings.default_branch
-    tmp = Path(tempfile.mkdtemp(prefix="code_intel_repo_"))
-    try:
-        subprocess.run(
-            [
-                "git",
-                "clone",
-                "--depth",
-                "1",
-                "-b",
-                br,
-                url.strip(),
-                str(tmp / "repo"),
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-    except subprocess.CalledProcessError as e:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise RuntimeError(
-            f"git clone failed (branch '{br}' may not exist): {e.stderr or e}"
-        ) from e
-    except FileNotFoundError as e:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise RuntimeError("git executable not found; install Git and ensure it is on PATH") from e
-
-    repo_root = tmp / "repo"
-    chunks = _collect_chunks_from_root(repo_root, settings)
-    url_key = hashlib.sha256(f"{url.strip()}:{br}".encode()).hexdigest()[:16]
-    fp = f"{url_key}_{_fingerprint_chunks(chunks)}"
+    slug, br = github_source(url, branch or settings.default_branch)
+    # Stream a bounded snapshot. Never check out a tree or materialize remote links.
+    with _download_archive(slug, br) as data, zipfile.ZipFile(data) as archive:
+        chunks, contents = _collect_chunks(_archive_files(archive, settings), settings, max_files)
+        commit = archive.comment.decode("ascii", errors="replace").strip()
+    url_key = hashlib.sha256(f"{slug}:{br}".encode()).hexdigest()[:16]
     return IngestionResult(
-        root=repo_root,
-        branch=br,
-        source="github",
-        chunks=chunks,
-        repo_fingerprint=fp,
-        temp_clone_root=tmp,
-        commit_sha=_git_head_sha(repo_root),
+        root=Path(slug), branch=br, source="github", chunks=chunks, contents=contents,
+        repo_fingerprint=f"{url_key}_{_fingerprint_chunks(chunks)}",
+        commit_sha=commit if re.fullmatch("[0-9a-f]{40}", commit) else None,
     )
 
 
