@@ -5,4 +5,4 @@ datasets>=2.16.0
 evaluate>=0.4.0
 accelerate>=0.26.0
 bitsandbytes>=0.41.0; platform_system != "Windows"
-protobuf<=3.20.3
+protobuf>=6.33.5,<7
