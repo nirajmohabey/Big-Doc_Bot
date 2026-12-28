@@ -1,10 +1,11 @@
 """Central configuration (env + defaults). Loaded once per process."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -149,6 +150,20 @@ class Settings(BaseSettings):
     rate_limit_default: str = Field(default="120/minute", description="Default limit for decorated routes")
     rate_limit_analyze: str = Field(default="20/minute", description="POST /v1/jobs/analyze")
     rate_limit_summarize: str = Field(default="60/minute", description="POST /v1/summarize")
+
+    # Browser origins allowed to call the full API from another site. Empty allows none.
+    cors_origins: tuple[str, ...] = Field(
+        default=(),
+        description='JSON list of exact origins, for example ["https://docs.example.com"]',
+    )
+
+    @field_validator("cors_origins")
+    @classmethod
+    def exact_origins(cls, origins: tuple[str, ...]) -> tuple[str, ...]:
+        for origin in origins:
+            if not re.fullmatch(r"https?://[a-z0-9.-]+(:[0-9]{1,5})?", origin):
+                raise ValueError("List each CORS origin as scheme and host in lower case, with no path or wildcard")
+        return origins
 
     # Logging
     log_json: bool = Field(default=True, description="Emit one JSON object per log line on stderr")

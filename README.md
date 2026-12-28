@@ -75,6 +75,8 @@ Teams need **scalable understanding** of unfamiliar codebases. Raw LLM calls on 
 
 The full API requires an `X-Analysis-Key` header for analysis, job status, job conversations, summarization, readiness and evaluation. To enable analysis, set `CODE_INTEL_ANALYSIS_KEYS` to a JSON object mapping each operator name to a unique random key of at least 32 characters. Keep keys private and use HTTPS outside local development. Key rotation retains access under the same operator name. Start a fresh analysis for old jobs without an owner.
 
+Pages on other sites cannot call the full API by default. To allow one, list its exact origin in `CODE_INTEL_CORS_ORIGINS`, for example `["https://docs.example.com"]`. Wildcards and paths are refused at startup. The bundled pages and server-side clients need no entry. The public conversation service on Vercel allows no other sites.
+
 Configure local repositories in `CODE_INTEL_LOCAL_REPOSITORIES`, for example `{"sample":"/mnt/sample"}`. Mount approved folders read-only at the same location on all workers. Every configured operator can analyze these sources. Send `{"source":{"kind":"local","repository":"sample"}}` or `{"source":{"kind":"github","url":"https://github.com/owner/repo","branch":"main"}}`. The Streamlit demo and job conversation page prompt for the key.
 
 Each operator can queue or run four jobs at once and keep 64 job records. Archive completed jobs out of the jobs directory to make room. API and job workers must share a filesystem with file locking. Analysis reads at most 128 files, 512 KiB per file, 4 MiB of source and 4,096 chunks. GitHub archives are capped at 16 MiB. A smaller `max_files` also limits indexing.
