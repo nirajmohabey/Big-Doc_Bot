@@ -116,7 +116,7 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000
 
 ## 6. Evaluation
 
-- **Fixtures:** `evaluation/fixtures/eval_samples.jsonl` — ROUGE-L on summaries (RAG vs no-context); `python evaluation/runner.py` or `POST /v1/evaluation/fixtures`.
+- **Fixtures:** `evaluation/fixtures/eval_samples.jsonl` — ROUGE-L on summaries (RAG vs no-context). Context is retrieved from the other fixture files, never the target; `python evaluation/runner.py` or `POST /v1/evaluation/fixtures`.
 - **Full pipeline:** `evaluation/fixtures/golden_repo/` + optional `expected_summaries.json` for **ROUGE-1** mean vs references; metrics include retrieval hit counts, wall time, and `metadata.performance_ms` from the analyze run.
 - **CI / local:** set `CODE_INTEL_SKIP_FULL_PIPELINE_EVAL=1` to skip the heavy pipeline in automation.
 
@@ -127,7 +127,7 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000
 After a **completed** analyze job, inspect `result.json` (and optional copies under `outputs/` from older flows):
 
 - Per-file summaries include **`model_findings`**, **`retrieval`** / evidence, and timings under **`metadata.performance_ms`**.
-- Issues merge **`static_analysis`** (`tool`, counts, raw output) with model-derived findings.
+- Issues merge **`static_analysis`** (`tool`, `status`, `num_issues`, raw output) with model-derived findings. `num_issues` is `null` with status `not_checked` when the linter could not run.
 
 ---
 

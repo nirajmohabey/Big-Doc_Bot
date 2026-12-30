@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 
 import torch
@@ -25,6 +26,7 @@ class StructuredCodeInsight:
     docstring: str
     issues: str
     cited_chunk_ids: list[str]
+    parsed: bool = True  # False when the reply was not valid JSON and is shown as plain text
 
 
 _JSON_INSTRUCTION = """You are a senior software engineer. Given RETRIEVED CONTEXT from the same repository and TARGET SOURCE, respond with ONLY a compact JSON object (no markdown fences) using exactly these keys:
@@ -49,6 +51,66 @@ def _build_prompt(
             f"{_JSON_INSTRUCTION}\n\nRetrieved context:\n{ctx}\n\nTarget code:\n{code}\n\nJSON:"
         )
     return base + extra_suffix
+
+
+def _longest_prefix(text: str, fits) -> str:
+    """Return the longest prefix that fits. Decoding tokens instead would drop line breaks in T5."""
+    if fits(text):
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if fits(text[:middle]):
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low]
+
+
+def _fit_prompt(
+    tokenizer: PreTrainedTokenizer,
+    context: str,
+    target_code: str,
+    is_causal: bool,
+    extra_suffix: str,
+    max_tokens: int,
+) -> str:
+    """Build a prompt within the token limit that always holds the target and the instructions.
+
+    The target gets at least three quarters of the space that the instructions leave.
+    The context gets the rest, one whole chunk at a time, so each visible id has its code.
+    """
+
+    def tokens(text: str) -> int:
+        return len(tokenizer.encode(text, add_special_tokens=True))
+
+    def build(ctx: str, code: str) -> str:
+        return _build_prompt(ctx, code, is_causal, extra_suffix)
+
+    prompt = build(context, target_code)
+    if tokens(prompt) <= max_tokens:
+        return prompt
+
+    room = max(0, max_tokens - tokens(build("", "")))
+    context_share = min(room // 4, tokens(context)) if context.strip() else 0
+    code = _longest_prefix(target_code.strip(), lambda part: tokens(part) <= room - context_share)
+    code = _longest_prefix(code, lambda part: tokens(build("", part)) <= max_tokens)
+
+    kept = ""
+    for number, chunk in enumerate(re.split(r"\n(?=--- chunk_id=)", context.strip())):
+        longer = f"{kept}\n{chunk}" if kept else chunk
+        if tokens(build(longer, code)) > max_tokens:
+            if number == 0:
+                kept = _longest_prefix(chunk, lambda part: tokens(build(part, code)) <= max_tokens)
+                if "\n" not in kept:  # Only a cut header is left, with no code under it.
+                    kept = ""
+            break
+        kept = longer
+    return build(kept, code)
+
+
+def _visible_ids(prompt: str, allowed: set[str]) -> set[str]:
+    return {chunk_id for chunk_id in allowed if f"chunk_id={chunk_id} |" in prompt}
 
 
 def _decode_insight(raw: str, allowed_chunk_ids: set[str]) -> StructuredCodeInsight:
@@ -80,6 +142,7 @@ def _decode_insight_fallback(raw: str, allowed_chunk_ids: set[str]) -> Structure
             docstring="",
             issues="",
             cited_chunk_ids=cited,
+            parsed=False,
         )
 
 
@@ -92,7 +155,7 @@ def _is_oom_error(e: BaseException) -> bool:
     return False
 
 
-def _prompt_token_lens(tokenizer: PreTrainedTokenizer, prompts: list[str], max_length: int = 1024) -> list[int]:
+def _prompt_token_lens(tokenizer: PreTrainedTokenizer, prompts: list[str], max_length: int) -> list[int]:
     return [
         len(tokenizer.encode(p, add_special_tokens=True, truncation=True, max_length=max_length))
         for p in prompts
@@ -143,7 +206,7 @@ def _run_one_forward(
         return_tensors="pt",
         padding=True,
         truncation=True,
-        max_length=1024,
+        max_length=get_settings().generation_max_input_tokens,
     )
     enc = {k: v.to(device) for k, v in enc.items()}
 
@@ -216,7 +279,7 @@ def _batch_generate_dynamic(
             out.extend(_generate_with_oom_halving(gen, chunk, max_new_tokens, settings))
         return out
 
-    lens = _prompt_token_lens(tokenizer, prompts)
+    lens = _prompt_token_lens(tokenizer, prompts, settings.generation_max_input_tokens)
     max_tb = max(512, settings.generation_max_prompt_tokens_per_batch)
     global_idx = list(range(len(prompts)))
     batches = _pack_into_batches(lens, global_idx, max_tb, max_bs)
@@ -239,10 +302,17 @@ def generate_structured_insight_batch(
     max_attempts = max(settings.generation_json_retries, settings.citation_json_retries)
 
     n = len(items)
-    prompts = [_build_prompt(ctx, code, gen.is_causal, "") for ctx, code, _ in items]
+
+    def fit(ctx: str, code: str, suffix: str = "") -> str:
+        return _fit_prompt(
+            gen.tokenizer, ctx, code, gen.is_causal, suffix, settings.generation_max_input_tokens
+        )
+
+    prompts = [fit(ctx, code) for ctx, code, _ in items]
     results: list[StructuredCodeInsight | None] = [None] * n
     raws = [""] * n
-    allowed_sets = [s for _, _, s in items]
+    # The model may cite only the chunks it can see.
+    allowed_sets = [_visible_ids(prompts[i], items[i][2]) for i in range(n)]
 
     strict_json = (
         "\n\nOutput ONLY one JSON object with keys summary, docstring, issues (strings), "
@@ -266,13 +336,14 @@ def generate_structured_insight_batch(
         if not failed:
             break
         for i in failed:
-            ctx, code, allowed = items[i]
-            aid = sorted(allowed)[:24]
+            ctx, code, _ = items[i]
+            aid = sorted(allowed_sets[i])[:24]
             cite_hint = (
                 f"\nValid cited_chunk_ids MUST be chosen only from this exact set "
                 f"(copy ids verbatim; use [] if empty): {aid!r}\n"
             )
-            prompts[i] = _build_prompt(ctx, code, gen.is_causal, strict_json + cite_hint)
+            prompts[i] = fit(ctx, code, strict_json + cite_hint)
+            allowed_sets[i] = _visible_ids(prompts[i], allowed_sets[i])
         logger.info("insight_retry attempt=%s failed_indices=%s", attempt + 1, failed)
 
     out: list[StructuredCodeInsight] = []
