@@ -51,7 +51,7 @@ def load_model():
     model_path = MODEL_DIR if os.path.exists(MODEL_DIR) else MODEL_ID
     print("Loading model from:", model_path)
 
-    tokenizer = AutoTokenizer.from_pretrained(model_path)
+    tokenizer = AutoTokenizer.from_pretrained(model_path, additional_special_tokens=[])  # See finetune_codet5p.py
     config = AutoConfig.from_pretrained(model_path)
 
     if tokenizer.pad_token is None:
