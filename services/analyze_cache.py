@@ -13,6 +13,8 @@ from llm.rag_generate import StructuredCodeInsight
 
 logger = logging.getLogger(__name__)
 
+# Raise this when prompts or parsing change, so answers from older code are not reused.
+_CACHE_VERSION = "2"
 _SAFE_FP = re.compile(r"[^a-zA-Z0-9_.-]+")
 
 
@@ -29,6 +31,7 @@ def insight_cache_key(
 ) -> str:
     h = hashlib.sha256()
     for part in (
+        _CACHE_VERSION,
         rel,
         full_text,
         retrieval_sig,
@@ -38,6 +41,7 @@ def insight_cache_key(
         (settings.embedding_revision or "").strip(),
         str(settings.retrieval_top_k),
         str(settings.max_new_tokens),
+        str(settings.generation_max_input_tokens),
     ):
         h.update(part.encode("utf-8", errors="replace"))
         h.update(b"\0")

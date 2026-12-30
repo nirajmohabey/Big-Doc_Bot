@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     )
     generation_batch_size: int = 8
     max_new_tokens: int = 256
+    generation_max_input_tokens: int = Field(
+        default=1024,
+        ge=512,
+        description="Prompt length limit. Context is shortened first, so the target code stays in the prompt",
+    )
     generation_max_prompt_tokens_per_batch: int = Field(
         default=8192,
         ge=512,

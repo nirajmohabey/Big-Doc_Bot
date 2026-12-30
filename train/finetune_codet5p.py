@@ -10,7 +10,8 @@ MODEL_DIR = "models/codet5p-770m"
 DATA_PATH = "data/processed/all_repos_code_summarized.json"
 
 # Load tokenizer and base model
-tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+# This model lists its extra tokens in an old format that transformers 5 rejects. The vocabulary already has them.
+tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, additional_special_tokens=[])
 model = AutoModelForSeq2SeqLM.from_pretrained(MODEL_ID, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32)
 
 # Apply LoRA for lightweight fine-tuning

@@ -194,7 +194,8 @@ def execute_analyze(
             fresh_insights = generate_structured_insight_batch(gen, triples)
             for j, i in enumerate(sorted(gen_indices)):
                 insights[i] = fresh_insights[j]
-                if settings.analyze_insight_cache and i in cache_paths:
+                # A fallback answer is not worth keeping: the next run should try again.
+                if settings.analyze_insight_cache and i in cache_paths and fresh_insights[j].parsed:
                     try:
                         save_insight(cache_paths[i], fresh_insights[j])
                     except OSError as e:
@@ -238,7 +239,8 @@ def execute_analyze(
                 except Exception as e:
                     lint_by_rel[rel] = {
                         "tool": "error",
-                        "num_issues": 1,
+                        "status": "not_checked",
+                        "num_issues": None,
                         "raw_output": str(e),
                     }
         timers.stop("lint_ms")
@@ -265,6 +267,7 @@ def execute_analyze(
                     "language": lang,
                     "static_analysis": {
                         "tool": lint["tool"],
+                        "status": lint["status"],
                         "num_issues": lint["num_issues"],
                         "raw_output": lint["raw_output"],
                     },
